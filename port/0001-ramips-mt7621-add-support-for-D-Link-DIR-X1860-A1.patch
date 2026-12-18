@@ -1,0 +1,347 @@
+diff --git a/package/boot/uboot-tools/uboot-envtools/files/ramips b/package/boot/uboot-tools/uboot-envtools/files/ramips
+index b4b1ad4..6b26bdd 100644
+--- a/package/boot/uboot-tools/uboot-envtools/files/ramips
++++ b/package/boot/uboot-tools/uboot-envtools/files/ramips
+@@ -12,6 +12,9 @@ touch /etc/config/ubootenv
+ board=$(board_name)
+ 
+ case "$board" in
++dlink,dir-x1860-a1)
++	ubootenv_add_uci_config "/dev/mtd1" "0x0" "0x20000" "0x20000"
++	;;
+ alfa-network,ac1200rm|\
+ alfa-network,awusfree1|\
+ alfa-network,quad-e4g|\
+diff --git a/target/linux/ramips/dts/mt7621_dlink_dir-x1860-a1.dts b/target/linux/ramips/dts/mt7621_dlink_dir-x1860-a1.dts
+new file mode 100644
+index 0000000..0e1c9c2
+--- /dev/null
++++ b/target/linux/ramips/dts/mt7621_dlink_dir-x1860-a1.dts
+@@ -0,0 +1,200 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++
++#include "mt7621.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	compatible = "dlink,dir-x1860-a1", "mediatek,mt7621-soc";
++	model = "D-Link DIR-X1860 A1";
++
++	aliases {
++		label-mac-device = &gmac0;
++		led-boot = &status_orange;
++		led-failsafe = &status_orange;
++		led-running = &status_white;
++		led-upgrade = &status_orange;
++	};
++
++	chosen {
++		bootargs = "console=ttyS0,115200";
++	};
++
++	keys {
++		compatible = "gpio-keys";
++
++		reset {
++			label = "reset";
++			linux,code = <KEY_RESTART>;
++			gpios = <&gpio 6 GPIO_ACTIVE_LOW>;
++		};
++
++		wps {
++			label = "wps";
++			linux,code = <KEY_WPS_BUTTON>;
++			gpios = <&gpio 18 GPIO_ACTIVE_LOW>;
++		};
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		status_white: power_white {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_WHITE>;
++			gpios = <&gpio 13 GPIO_ACTIVE_LOW>;
++		};
++
++		status_orange: power_orange {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_ORANGE>;
++			gpios = <&gpio 15 GPIO_ACTIVE_LOW>;
++			default-state = "on";
++		};
++
++		wan_white {
++			function = LED_FUNCTION_WAN;
++			color = <LED_COLOR_ID_WHITE>;
++			gpios = <&gpio 16 GPIO_ACTIVE_LOW>;
++			linux,default-trigger = "mt7530-0:04:link";
++		};
++
++		wan_orange {
++			function = LED_FUNCTION_WAN;
++			color = <LED_COLOR_ID_ORANGE>;
++			gpios = <&gpio 14 GPIO_ACTIVE_LOW>;
++		};
++	};
++};
++
++&state_default {
++	gpio {
++		groups = "i2c", "uart3", "jtag", "wdt";
++		function = "gpio";
++	};
++};
++
++/*
++ * Stock layout: two 43 MiB firmware banks, U-Boot boots the one named by
++ * bank_id in its env. OpenWrt lives in bank 0 only; sysupgrade sets
++ * bank_id=0. Bank 1 (firmware2) and the vendor data stay read-only.
++ */
++&nand {
++	status = "okay";
++
++	partitions {
++		compatible = "fixed-partitions";
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		partition@0 {
++			label = "bootloader";
++			reg = <0x0 0x80000>;
++			read-only;
++		};
++
++		/* U-Boot env (bank_id, lanmac, wanmac) at offset 0 */
++		partition@80000 {
++			label = "config";
++			reg = <0x80000 0x80000>;
++		};
++
++		partition@100000 {
++			label = "factory";
++			reg = <0x100000 0x80000>;
++			read-only;
++
++			nvmem-layout {
++				compatible = "fixed-layout";
++				#address-cells = <1>;
++				#size-cells = <1>;
++
++				eeprom_factory_0: eeprom@0 {
++					reg = <0x0 0xe00>;
++				};
++
++				precal_factory_e10: precal@e10 {
++					reg = <0xe10 0x19c10>;
++				};
++			};
++		};
++
++		partition@180000 {
++			label = "kernel";
++			reg = <0x180000 0x400000>;
++		};
++
++		partition@580000 {
++			label = "ubi";
++			reg = <0x580000 0x2700000>;
++		};
++
++		partition@2c80000 {
++			label = "firmware2";
++			reg = <0x2c80000 0x2b00000>;
++			read-only;
++		};
++
++		partition@5780000 {
++			label = "devdata";
++			reg = <0x5780000 0x800000>;
++			read-only;
++		};
++
++		partition@5f80000 {
++			label = "user_data";
++			reg = <0x5f80000 0x2000000>;
++			read-only;
++		};
++	};
++};
++
++&pcie {
++	status = "okay";
++};
++
++&pcie1 {
++	wifi@0,0 {
++		compatible = "mediatek,mt76";
++		reg = <0x0000 0 0 0 0>;
++		nvmem-cells = <&eeprom_factory_0>, <&precal_factory_e10>;
++		nvmem-cell-names = "eeprom", "precal";
++		mediatek,disable-radar-background;
++	};
++};
++
++&gmac1 {
++	status = "okay";
++	label = "wan";
++	phy-handle = <&ethphy4>;
++};
++
++&ethphy4 {
++	/delete-property/ interrupts;
++};
++
++&switch0 {
++	ports {
++		port@0 {
++			status = "okay";
++			label = "lan4";
++		};
++
++		port@1 {
++			status = "okay";
++			label = "lan3";
++		};
++
++		port@2 {
++			status = "okay";
++			label = "lan2";
++		};
++
++		port@3 {
++			status = "okay";
++			label = "lan1";
++		};
++	};
++};
+diff --git a/target/linux/ramips/image/mt7621.mk b/target/linux/ramips/image/mt7621.mk
+index 1b6360b..8bc1dad 100644
+--- a/target/linux/ramips/image/mt7621.mk
++++ b/target/linux/ramips/image/mt7621.mk
+@@ -23,6 +23,50 @@ define Build/append-dlink-covr-metadata
+ 	rm $@metadata.tmp
+ endef
+ 
++DEVICE_VARS += ALPHA_SIGNATURE ALPHA_KEY_IV
++
++# Stock Alpha Networks firmware checks this metadata: it must name the stock
++# board and carry the image signature.
++define Build/append-alpha-metadata
++	( echo -ne '{ \
++		"supported_devices": ["mt7621-rfb-ax-nand"], \
++		"version": { \
++			"dist": "$(call json_quote,$(VERSION_DIST))", \
++			"version": "$(call json_quote,$(VERSION_NUMBER))", \
++			"revision": "$(call json_quote,$(REVISION))", \
++			"board": "$(call json_quote,$(BOARD))" \
++		}, \
++		"alpha": { \
++			"fw_sign": "$(ALPHA_SIGNATURE)", \
++			"version": "9.99", \
++			"revision": "b99" \
++		} }' \
++	) > $@.metadata.tmp
++	fwtool -I $@.metadata.tmp $@
++	rm $@.metadata.tmp
++endef
++
++alpha-xor = $(shell X="$(1)"; Y="$(2)"; \
++	for((i=0; i<$${#X}; i++)); do \
++		printf -v x "%d" "'$${X:i:1}"; \
++		printf -v y "%d" "'$${Y:i % $${#Y}:1}"; \
++		printf "%02x" $$((x ^ y ^ (i + 1))); \
++	done)
++
++# Alpha Networks encimg: zero padding, 16-byte trailer (big-endian payload
++# size + 12 zero bytes), AES-256-CBC with key and IV mangled by the signature.
++define Build/alpha-encimg
++	size=$$(stat -c%s $@); \
++	head -c $$((16 - size % 16)) /dev/zero >> $@; \
++	perl -e 'print pack("N", $$ARGV[0])' $$size >> $@; \
++	head -c 12 /dev/zero >> $@
++	$(STAGING_DIR_HOST)/bin/openssl aes-256-cbc -nosalt -nopad \
++		-K $(call alpha-xor,$(word 1,$(ALPHA_KEY_IV)),$(ALPHA_SIGNATURE)) \
++		-iv $(call alpha-xor,$(word 2,$(ALPHA_KEY_IV)),$(ALPHA_SIGNATURE)) \
++		-in $@ -out $@.new
++	mv $@.new $@
++endef
++
+ define Build/append-netis-n6-metadata
+ 	( echo -ne '{ \
+ 		"up_model": "Netis-N6R", \
+@@ -1147,6 +1191,27 @@ define Device/dlink_dir-x1860-b1
+ endef
+ TARGET_DEVICES += dlink_dir-x1860-b1
+ 
++define Device/dlink_dir-x1860-a1
++  $(Device/nand)
++  KERNEL_SIZE := 4096k
++  IMAGE_SIZE := 44032k
++  DEVICE_VENDOR := D-Link
++  DEVICE_MODEL := DIR-X1860
++  DEVICE_VARIANT := A1
++  DEVICE_DTS_CONFIG := config@1
++  DEVICE_PACKAGES := kmod-mt7915-firmware
++  KERNEL_LOADADDR := 0x82000000
++  KERNEL := kernel-bin | relocate-kernel $(loadaddr-y) | lzma | \
++	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb | \
++	append-squashfs4-fakeroot
++  ALPHA_SIGNATURE := wrgax10_dlink_dirx1860
++  ALPHA_KEY_IV := 9I92bgRMPu+0fgFzo/ZwCyuBTNrtpeQ7 tTc4XS3LiRBq+Muv
++  ARTIFACTS := initramfs-factory.bin
++  ARTIFACT/initramfs-factory.bin := append-image-stage initramfs-kernel.bin | \
++	append-alpha-metadata | alpha-encimg
++endef
++TARGET_DEVICES += dlink_dir-x1860-a1
++
+ define Device/dlink_dra-1360-a1
+   $(Device/dlink_dxx-1xx0-x1)
+   DEVICE_MODEL := DRA-1360
+diff --git a/target/linux/ramips/mt7621/base-files/etc/board.d/02_network b/target/linux/ramips/mt7621/base-files/etc/board.d/02_network
+index dc5ddad..fabaaae 100644
+--- a/target/linux/ramips/mt7621/base-files/etc/board.d/02_network
++++ b/target/linux/ramips/mt7621/base-files/etc/board.d/02_network
+@@ -132,6 +132,9 @@ ramips_setup_interfaces()
+ 	dlink,covr-x1860-a1)
+ 		ucidef_set_interfaces_lan_wan "ethernet" "internet"
+ 		;;
++	dlink,dir-x1860-a1)
++		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
++		;;
+ 	elecom,wmc-s1267gs2|\
+ 	linksys,re6500|\
+ 	netgear,wac104|\
+@@ -252,6 +255,12 @@ ramips_setup_macs()
+ 		lan_mac=$wan_mac
+ 		label_mac=$wan_mac
+ 		;;
++	dlink,dir-x1860-a1)
++		lan_mac=$(mtd_get_mac_ascii config lanmac)
++		wan_mac=$(mtd_get_mac_ascii config wanmac)
++		[ -n "$wan_mac" ] || wan_mac=$(macaddr_add "$lan_mac" 1)
++		label_mac=$lan_mac
++		;;
+ 	dlink,covr-x1860-a1)
+ 		label_mac=$(mtd_get_mac_ascii config2 factory_mac)
+ 		wan_mac=$(macaddr_add "$label_mac" 3)
+diff --git a/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh b/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
+index a5ebd3a..bfde509 100644
+--- a/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
++++ b/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
+@@ -28,6 +28,12 @@ platform_do_upgrade() {
+ 	local board=$(board_name)
+ 
+ 	case "$board" in
++	dlink,dir-x1860-a1)
++		# OpenWrt lives in bank 0; U-Boot boots the bank named by bank_id.
++		[ "$(fw_printenv -n bank_id 2>/dev/null)" = 0 ] || \
++			fw_setenv bank_id 0 || return 1
++		nand_do_upgrade "$1"
++		;;
+ 	alfa-network,quad-e4g)
+ 		[ "$(fw_printenv -n dual_image 2>/dev/null)" = "1" ] &&\
+ 		[ -n "$(find_mtd_part backup)" ] && {
