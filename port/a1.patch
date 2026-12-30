@@ -1,0 +1,477 @@
+diff --git a/package/boot/uboot-tools/uboot-envtools/files/ramips b/package/boot/uboot-tools/uboot-envtools/files/ramips
+index b4b1ad4..6b26bdd 100644
+--- a/package/boot/uboot-tools/uboot-envtools/files/ramips
++++ b/package/boot/uboot-tools/uboot-envtools/files/ramips
+@@ -12,6 +12,9 @@ touch /etc/config/ubootenv
+ board=$(board_name)
+ 
+ case "$board" in
++dlink,dir-x1860-a1)
++	ubootenv_add_uci_config "/dev/mtd1" "0x0" "0x20000" "0x20000"
++	;;
+ alfa-network,ac1200rm|\
+ alfa-network,awusfree1|\
+ alfa-network,quad-e4g|\
+diff --git a/target/linux/ramips/dts/mt7621_dlink_dir-x1860-a1.dts b/target/linux/ramips/dts/mt7621_dlink_dir-x1860-a1.dts
+new file mode 100644
+index 0000000..0e1c9c2
+--- /dev/null
++++ b/target/linux/ramips/dts/mt7621_dlink_dir-x1860-a1.dts
+@@ -0,0 +1,200 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++
++#include "mt7621.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	compatible = "dlink,dir-x1860-a1", "mediatek,mt7621-soc";
++	model = "D-Link DIR-X1860 A1";
++
++	aliases {
++		label-mac-device = &gmac0;
++		led-boot = &status_orange;
++		led-failsafe = &status_orange;
++		led-running = &status_white;
++		led-upgrade = &status_orange;
++	};
++
++	chosen {
++		bootargs = "console=ttyS0,115200";
++	};
++
++	keys {
++		compatible = "gpio-keys";
++
++		reset {
++			label = "reset";
++			linux,code = <KEY_RESTART>;
++			gpios = <&gpio 6 GPIO_ACTIVE_LOW>;
++		};
++
++		wps {
++			label = "wps";
++			linux,code = <KEY_WPS_BUTTON>;
++			gpios = <&gpio 18 GPIO_ACTIVE_LOW>;
++		};
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		status_white: power_white {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_WHITE>;
++			gpios = <&gpio 13 GPIO_ACTIVE_LOW>;
++		};
++
++		status_orange: power_orange {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_ORANGE>;
++			gpios = <&gpio 15 GPIO_ACTIVE_LOW>;
++			default-state = "on";
++		};
++
++		wan_white {
++			function = LED_FUNCTION_WAN;
++			color = <LED_COLOR_ID_WHITE>;
++			gpios = <&gpio 16 GPIO_ACTIVE_LOW>;
++			linux,default-trigger = "mt7530-0:04:link";
++		};
++
++		wan_orange {
++			function = LED_FUNCTION_WAN;
++			color = <LED_COLOR_ID_ORANGE>;
++			gpios = <&gpio 14 GPIO_ACTIVE_LOW>;
++		};
++	};
++};
++
++&state_default {
++	gpio {
++		groups = "i2c", "uart3", "jtag", "wdt";
++		function = "gpio";
++	};
++};
++
++/*
++ * Stock layout: two 43 MiB firmware banks, U-Boot boots the one named by
++ * bank_id in its env. OpenWrt lives in bank 0 only; sysupgrade sets
++ * bank_id=0. Bank 1 (firmware2) and the vendor data stay read-only.
++ */
++&nand {
++	status = "okay";
++
++	partitions {
++		compatible = "fixed-partitions";
++		#address-cells = <1>;
++		#size-cells = <1>;
++
++		partition@0 {
++			label = "bootloader";
++			reg = <0x0 0x80000>;
++			read-only;
++		};
++
++		/* U-Boot env (bank_id, lanmac, wanmac) at offset 0 */
++		partition@80000 {
++			label = "config";
++			reg = <0x80000 0x80000>;
++		};
++
++		partition@100000 {
++			label = "factory";
++			reg = <0x100000 0x80000>;
++			read-only;
++
++			nvmem-layout {
++				compatible = "fixed-layout";
++				#address-cells = <1>;
++				#size-cells = <1>;
++
++				eeprom_factory_0: eeprom@0 {
++					reg = <0x0 0xe00>;
++				};
++
++				precal_factory_e10: precal@e10 {
++					reg = <0xe10 0x19c10>;
++				};
++			};
++		};
++
++		partition@180000 {
++			label = "kernel";
++			reg = <0x180000 0x400000>;
++		};
++
++		partition@580000 {
++			label = "ubi";
++			reg = <0x580000 0x2700000>;
++		};
++
++		partition@2c80000 {
++			label = "firmware2";
++			reg = <0x2c80000 0x2b00000>;
++			read-only;
++		};
++
++		partition@5780000 {
++			label = "devdata";
++			reg = <0x5780000 0x800000>;
++			read-only;
++		};
++
++		partition@5f80000 {
++			label = "user_data";
++			reg = <0x5f80000 0x2000000>;
++			read-only;
++		};
++	};
++};
++
++&pcie {
++	status = "okay";
++};
++
++&pcie1 {
++	wifi@0,0 {
++		compatible = "mediatek,mt76";
++		reg = <0x0000 0 0 0 0>;
++		nvmem-cells = <&eeprom_factory_0>, <&precal_factory_e10>;
++		nvmem-cell-names = "eeprom", "precal";
++		mediatek,disable-radar-background;
++	};
++};
++
++&gmac1 {
++	status = "okay";
++	label = "wan";
++	phy-handle = <&ethphy4>;
++};
++
++&ethphy4 {
++	/delete-property/ interrupts;
++};
++
++&switch0 {
++	ports {
++		port@0 {
++			status = "okay";
++			label = "lan4";
++		};
++
++		port@1 {
++			status = "okay";
++			label = "lan3";
++		};
++
++		port@2 {
++			status = "okay";
++			label = "lan2";
++		};
++
++		port@3 {
++			status = "okay";
++			label = "lan1";
++		};
++	};
++};
+diff --git a/target/linux/ramips/image/mt7621.mk b/target/linux/ramips/image/mt7621.mk
+index 1b6360b..7a31e24 100644
+--- a/target/linux/ramips/image/mt7621.mk
++++ b/target/linux/ramips/image/mt7621.mk
+@@ -1147,6 +1147,22 @@ define Device/dlink_dir-x1860-b1
+ endef
+ TARGET_DEVICES += dlink_dir-x1860-b1
+ 
++define Device/dlink_dir-x1860-a1
++  $(Device/nand)
++  KERNEL_SIZE := 4096k
++  IMAGE_SIZE := 44032k
++  DEVICE_VENDOR := D-Link
++  DEVICE_MODEL := DIR-X1860
++  DEVICE_VARIANT := A1
++  DEVICE_DTS_CONFIG := config@1
++  DEVICE_PACKAGES := kmod-mt7915-firmware
++  KERNEL_LOADADDR := 0x82000000
++  KERNEL := kernel-bin | relocate-kernel $(loadaddr-y) | lzma | \
++	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb | \
++	append-squashfs4-fakeroot
++endef
++TARGET_DEVICES += dlink_dir-x1860-a1
++
+ define Device/dlink_dra-1360-a1
+   $(Device/dlink_dxx-1xx0-x1)
+   DEVICE_MODEL := DRA-1360
+diff --git a/target/linux/ramips/mt7621/base-files/etc/board.d/02_network b/target/linux/ramips/mt7621/base-files/etc/board.d/02_network
+index dc5ddad..f9851e4 100644
+--- a/target/linux/ramips/mt7621/base-files/etc/board.d/02_network
++++ b/target/linux/ramips/mt7621/base-files/etc/board.d/02_network
+@@ -132,6 +132,9 @@ ramips_setup_interfaces()
+ 	dlink,covr-x1860-a1)
+ 		ucidef_set_interfaces_lan_wan "ethernet" "internet"
+ 		;;
++	dlink,dir-x1860-a1)
++		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
++		;;
+ 	elecom,wmc-s1267gs2|\
+ 	linksys,re6500|\
+ 	netgear,wac104|\
+@@ -198,6 +201,48 @@ ramips_setup_interfaces()
+ 	esac
+ }
+ 
++# Stock keeps the MACs in a UCI file on the JFFS2 "devdata" partition. Only
++# mount it if the MTD device is read-only, so that JFFS2 can never modify it.
++# Sets lan_mac and wan_mac of the caller.
++dlink_dir_x1860_a1_get_devdata_macs()
++{
++	local idx=$(find_mtd_index devdata)
++	local flags tmp
++
++	[ -n "$idx" ] || return
++	flags=$(cat "/sys/class/mtd/mtd$idx/flags" 2>/dev/null)
++	# 0x400: MTD_WRITEABLE
++	[ -n "$flags" ] && [ $((flags & 0x400)) -eq 0 ] || return
++
++	tmp=$(mktemp -d /tmp/devdata.XXXXXX) || return
++	mkdir "$tmp/mnt" "$tmp/uci"
++	if mount -t jffs2 -o ro,noatime "/dev/mtdblock$idx" "$tmp/mnt"; then
++		# uci can loop forever on an I/O error, so only give it a good copy
++		if cp "$tmp/mnt/devdata/mfc" "$tmp/uci/mfc"; then
++			lan_mac=$(dlink_check_mac "$(uci -q -c "$tmp/uci" get mfc.default.lanmac)")
++			wan_mac=$(dlink_check_mac "$(uci -q -c "$tmp/uci" get mfc.default.wanmac)")
++		fi
++		umount "$tmp/mnt"
++	fi
++	rm -f "$tmp/uci/mfc"
++	rmdir "$tmp/mnt" "$tmp/uci" "$tmp"
++}
++
++# Print the MAC in canonical form, or nothing if it is not a usable one
++dlink_check_mac()
++{
++	local mac=$(macaddr_canonicalize "$1")
++
++	case "$mac" in
++	00:00:00:00:00:00|\
++	?[13579bdf]:*)
++		;;
++	*)
++		echo "$mac"
++		;;
++	esac
++}
++
+ ramips_setup_macs()
+ {
+ 	local board="$1"
+@@ -252,6 +297,16 @@ ramips_setup_macs()
+ 		lan_mac=$wan_mac
+ 		label_mac=$wan_mac
+ 		;;
++	dlink,dir-x1860-a1)
++		dlink_dir_x1860_a1_get_devdata_macs
++		[ -n "$lan_mac" ] ||
++			lan_mac=$(dlink_check_mac "$(mtd_get_mac_ascii config lanmac)")
++		[ -n "$wan_mac" ] ||
++			wan_mac=$(dlink_check_mac "$(mtd_get_mac_ascii config wanmac)")
++		[ -n "$lan_mac" ] && [ -z "$wan_mac" ] && \
++			wan_mac=$(macaddr_add "$lan_mac" 1)
++		label_mac=$lan_mac
++		;;
+ 	dlink,covr-x1860-a1)
+ 		label_mac=$(mtd_get_mac_ascii config2 factory_mac)
+ 		wan_mac=$(macaddr_add "$label_mac" 3)
+diff --git a/target/linux/ramips/mt7621/base-files/etc/hotplug.d/ieee80211/10_fix_wifi_mac b/target/linux/ramips/mt7621/base-files/etc/hotplug.d/ieee80211/10_fix_wifi_mac
+index 9f93d68..e472015 100644
+--- a/target/linux/ramips/mt7621/base-files/etc/hotplug.d/ieee80211/10_fix_wifi_mac
++++ b/target/linux/ramips/mt7621/base-files/etc/hotplug.d/ieee80211/10_fix_wifi_mac
+@@ -54,6 +54,14 @@ case "$board" in
+ 		[ "$PHYNBR" = "1" ] && \
+ 			macaddr_add $label_mac 2 > /sys${DEVPATH}/macaddress
+ 		;;
++	dlink,dir-x1860-a1)
++		lan_mac_addr="$(get_mac_label)"
++		[ -n "$lan_mac_addr" ] || exit 0
++		[ "$PHYNBR" = "0" ] && \
++			macaddr_add $lan_mac_addr 2 > /sys${DEVPATH}/macaddress
++		[ "$PHYNBR" = "1" ] && \
++			macaddr_add $lan_mac_addr 4 > /sys${DEVPATH}/macaddress
++		;;
+ 	dlink,dir-3040-a1)
+ 		lan_mac_addr="$(mtd_get_mac_binary factory 0xe000)"
+ 		[ "$PHYNBR" = "0" ] && \
+diff --git a/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh b/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
+index a5ebd3a..e323c77 100644
+--- a/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
++++ b/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
+@@ -8,6 +8,93 @@ REQUIRE_IMAGE_METADATA=1
+ RAMFS_COPY_BIN='fw_printenv fw_setenv'
+ RAMFS_COPY_DATA='/etc/fw_env.config /var/lock/fw_printenv.lock'
+ 
++# Print the bank U-Boot boots from. On a bad CRC, fw_printenv only prints a
++# warning and carries on with a built-in default env, which fw_setenv would then
++# write over the vendor env. So fail on anything but a clean "bank_id=0" or
++# "bank_id=1".
++dlink_dir_x1860_a1_get_bank() {
++	local env
++
++	# Check both the partition numbers and the actual fw_setenv target.
++	[ "$(find_mtd_index config)" = 1 ] &&
++		[ "$(find_mtd_index kernel)" = 3 ] &&
++		[ "$(find_mtd_index ubi)" = 4 ] || return 1
++	awk 'NR != 1 || NF != 4 || $1 != "/dev/mtd1" || $2 != "0x0" ||
++	     $3 != "0x20000" || $4 != "0x20000" { exit 1 }
++	     END { if (NR != 1) exit 1 }' /etc/fw_env.config || return 1
++	env="$(fw_printenv bank_id 2>&1)" || return 1
++	case "$env" in
++	bank_id=[01])
++		echo "${env#bank_id=}"
++		;;
++	*)
++		return 1
++		;;
++	esac
++}
++
++# Only accept this profile's uncompressed sysupgrade tar. Keep pipefail
++# local to complete reads (identify_tar deliberately reads just four bytes).
++dlink_a1_size() (
++	set -o pipefail || exit 1
++	tar xOf "$1" "$2" | wc -c
++)
++
++dlink_a1_check_tar() {
++	local dir=sysupgrade-dlink_dir-x1860-a1
++	local kernel_size root_size control
++
++	control=$(tar xOf "$1" "$dir/CONTROL") || return 1
++	[ "$control" = "BOARD=dlink_dir-x1860-a1" ] || return 1
++	[ "$(identify_tar "$1" cat "$dir/kernel")" = fit ] || return 1
++	[ "$(identify_tar "$1" cat "$dir/root")" = squashfs ] || return 1
++	kernel_size=$(dlink_a1_size "$1" "$dir/kernel") || return 1
++	root_size=$(dlink_a1_size "$1" "$dir/root") || return 1
++	# 312 PEBs x 124 KiB after UBI headers. Bad blocks and volumes cost more.
++	[ "$kernel_size" -gt 0 ] && [ "$kernel_size" -le 4194304 ] &&
++		[ "$root_size" -gt 0 ] && [ "$root_size" -lt 39616512 ]
++}
++
++# nand_upgrade_tar in 25.12.6 ignores individual write failures. Keep the
++# A1 checks here so other boards retain their normal upgrade semantics.
++dlink_a1_flash() {
++	local dir=sysupgrade-dlink_dir-x1860-a1
++	local bank size ubi vol
++
++	bank=$(dlink_dir_x1860_a1_get_bank) || return 1
++	dlink_a1_check_tar "$1" || return 1
++	size=$(dlink_a1_size "$1" "$dir/root") || return 1
++	sync || return 1
++	# Invalidate the old kernel before replacing its rootfs, as in nand.sh.
++	(
++		set -o pipefail || exit 1
++		dd if=/dev/zero bs=4096 count=1 2>/dev/null | mtd write - kernel
++	) || return 1
++	# nand.sh can ignore failed format/removal or retry failed creation.
++	# Abort the A1 preparation subshell on any such error. On format
++	# failure nand_attach_ubi returns no device to its caller.
++	(
++		ubiformat() { command ubiformat "$@" || exit 1; }
++		ubirmvol() { command ubirmvol "$@" || exit 1; }
++		ubimkvol() { command ubimkvol "$@" || exit 1; }
++		nand_upgrade_prepare_ubi "$size" squashfs "" 0
++	) || return 1
++	ubi=$(nand_find_ubi ubi) && [ -n "$ubi" ] || return 1
++	vol=$(nand_find_volume "$ubi" rootfs) && [ -n "$vol" ] || return 1
++	(
++		set -o pipefail || exit 1
++		tar xOf "$1" "$dir/root" | ubiupdatevol "/dev/$vol" -s "$size" - || exit 1
++		tar xOf "$1" "$dir/kernel" | mtd write - kernel
++	) || return 1
++	sync || return 1
++
++	[ "$(dlink_dir_x1860_a1_get_bank)" = "$bank" ] || return 1
++	if [ "$bank" = 1 ]; then
++		fw_setenv bank_id 0 || return 1
++		[ "$(dlink_dir_x1860_a1_get_bank)" = 0 ] || return 1
++	fi
++}
++
+ platform_check_image() {
+ 	local board=$(board_name)
+ 	local magic="$(get_magic_long "$1")"
+@@ -15,6 +102,17 @@ platform_check_image() {
+ 	[ "$#" -gt 1 ] && return 1
+ 
+ 	case "$board" in
++	dlink,dir-x1860-a1)
++		dlink_dir_x1860_a1_get_bank > /dev/null || {
++			echo "Check the A1 partition map, fw_env.config and bank_id"
++			# can't be overridden with --force
++			return 74
++		}
++		dlink_a1_check_tar "$1" || {
++			echo "Expected an A1 sysupgrade tar with FIT kernel and squashfs root"
++			return 74
++		}
++		;;
+ 	buffalo,wsr-2533dhpl2|\
+ 	buffalo,wsr-2533dhpls)
+ 		buffalo_check_image "$board" "$magic" "$1" || return 1
+@@ -28,6 +126,14 @@ platform_do_upgrade() {
+ 	local board=$(board_name)
+ 
+ 	case "$board" in
++	dlink,dir-x1860-a1)
++		if dlink_a1_flash "$1"; then
++			nand_do_upgrade_success
++		else
++			nand_do_upgrade_failed
++		fi
++		return
++		;;
+ 	alfa-network,quad-e4g)
+ 		[ "$(fw_printenv -n dual_image 2>/dev/null)" = "1" ] &&\
+ 		[ -n "$(find_mtd_part backup)" ] && {
