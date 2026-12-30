@@ -53,6 +53,23 @@ python3 ~/openwrt-dir-x1860-a1/port/verify.py
 
 The filesystem inspection extracts bin, etc, lib, sbin, usr and www. This avoids creating device nodes such as /dev/console. Do not run the verifier as root or suppress unsquashfs errors.
 
+## Independent image check
+
+Use Python 3.10 or later with the two locally built images and a SHA256SUMS file containing their two filenames and hashes, separated by two spaces. The following example assumes the verified output directory is the only matching directory under the build root.
+
+```bash
+cd ~/openwrt-dir-x1860-a1
+python3 port/inspect_images.py "${A1_WORK:-$HOME/a1-25126}"/verified-*
+```
+
+The checker reads the embedded LZMA/newc archive to prove that the RAM image contains an initramfs. It checks the FIT contents, DTB identity, sysupgrade CRC, metadata and the SquashFS superblock. For a byte comparison of 31 selected files, provide the path to a 7-Zip executable that supports SquashFS. From the project directory on Windows, for example, run
+
+```powershell
+python port/inspect_images.py .\DIR-X1860-A1-25.12.6 --seven-zip 'C:\Program Files\7-Zip\7z.exe'
+```
+
+This optional test reads files as streams without extracting device nodes. Use it only for local build outputs. Keep running the Linux verifier for the target BusyBox tests.
+
 ## Before merging
 
 1. Confirm make succeeds and both the A1 initramfs and squashfs sysupgrade images are present. Inspect verify.py output for SHA-256, fwtool metadata, FIT hashes and load address, partition sizes, read-only flags and packages. Investigate any failure before using the images. The image checks are offline only.

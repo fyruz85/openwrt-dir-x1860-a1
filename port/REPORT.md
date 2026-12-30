@@ -41,8 +41,19 @@ All five fetched commit IDs matched. The build confirmed all twelve requested se
 | FIT | Both images used config@1, MIPS Linux, LZMA and load/entry 0x82000000. CRC32 and SHA-1 matched for each kernel and FDT. The decompressed RAM and NAND kernel payloads measured 16,099,972 and 11,528,836 bytes respectively. |
 | DTB | Identical across both images. The A1 compatible string, all eight partition ranges and protection flags, switch labels, WAN PHY reference and MT7915 EEPROM and precalibration references passed. |
 | Manifest | 164 packages. Required LuCI, HTTPS, WireGuard, LuCI WireGuard integration, QR generation, MT7915 firmware and driver, U-Boot environment tools, BusyBox, UBI utilities and uHTTPd entries were present. |
-| SquashFS extraction | Incomplete. The unprivileged extraction returned status 2 on /dev/console. The targeted extraction fix requires a rerun against the same images. |
-| QEMU and installed files | Pending. The initial extraction stopped verification before checks on the installed scripts, actual drivers and firmware, or execution of MIPS BusyBox. Keep both files out of service until these checks pass. |
+| SquashFS | Independent archive integrity check passed. SquashFS 4.0, XZ, 262,144-byte blocks, 4,824,388 bytes used and 700 bytes zero padding. The archive reader processed 1,116 files without creating device nodes. |
+| Embedded initramfs | Extracted 1,246 entries from the LZMA-compressed newc archive inside the decompressed RAM kernel. Verified init, MIPS little-endian BusyBox, networking tools and the A1 upgrade handler. |
+| File comparison | 31 selected files were byte-identical in RAM and SquashFS. The platform upgrade script, 02_network and Wi-Fi hotplug script matched the patched Linux source byte for byte. The fw_setenv symlink pointed to fw_printenv. The uHTTPd config listens on port 443. |
+| Linux build | Kernel 6.12.112 with MT7621 NAND, UBI, UBIFS, JFFS2, SquashFS, MT7530 DSA, MediaTek Ethernet and gigabit PHY support built in. WireGuard is a module. Both images contain the mt7915e, mt76, mt76-connac-lib and wireguard modules, plus all three MT7915 firmware files. |
+| Target execution | Pending. No successful Linux recheck log was available after the original extraction error. The independent image checks above do not run the compiled MIPS BusyBox. Require the QEMU run in [HANDOFF.md](HANDOFF.md) before considering a hardware trial. |
+
+## Independent checks
+
+The exported binaries, package manifest, profiles and three buildinfo files matched all seven original OpenWrt checksums. The profiles matched both image names, lengths and digests. The full .config contained all twelve requested settings. The source and five individual feed HEADs matched the pins above.
+
+The independent reader validated both FITs and the sysupgrade trailer CRC, and checked that the two DTBs share SHA-256 `ad4f19efbf2d6cdc391799ad480650ab289f6f0d4d042c201525bcd3d66a10d1`. Six negative tests on temporary copies rejected a changed FIT magic value, a changed FIT kernel payload, a changed sysupgrade kernel, modified metadata, an invalid trailer CRC and a checksum mismatch. The first five cases used fresh outer digests so the internal checks were exercised.
+
+See [HANDOFF.md](HANDOFF.md) for a repeatable independent test. A byte match between images confirms their contents. It cannot establish that networking, radio calibration, persistence or power-loss handling works on a physical A1.
 
 ## Findings and limitations
 
