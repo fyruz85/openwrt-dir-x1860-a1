@@ -4,7 +4,7 @@
 
 ## Build and test on Linux
 
-Use the [Ubuntu / WSL2 instructions](HANDOFF.md) and a fresh Linux build directory. The [verification report](REPORT.md) records which gates are still open. Wait for both checksum results, the SquashFS checks and the QEMU test. Keep the matching images, SHA256SUMS, configuration and manifest together. Check the local bundle again with `sha256sum -c SHA256SUMS` before any transfer. Never substitute images from PR #3.
+Use the [Ubuntu / WSL2 instructions](HANDOFF.md) and a fresh Linux build directory. The [verification report](REPORT.md) records which gates are still open. Wait for both checksum results, the SquashFS checks and the QEMU test. Keep the matching images, SHA256SUMS, configuration and manifest together. Check the local bundle again with `sha256sum -c SHA256SUMS` before any transfer. For the exact local build from 5a3803f, compare both digests with the report as well. New builds can differ, including from locally generated keys. Never substitute images from PR #3.
 
 ## Boot without installing
 
@@ -17,7 +17,7 @@ tftpboot 0x84000000 a1-ram.bin
 bootm 0x84000000
 ```
 
-Do not save environment changes. Check the serial log, board name, Ethernet ports, label MAC, wireless interfaces and NAND errors. Use an isolated wired connection. Stop on any discrepancy. Confirm the board reports `dlink,dir-x1860-a1` in /tmp/sysinfo/board_name. Check all four LAN ports and WAN with the same known-good cable and gigabit peer. Record negotiated rates separately from throughput. Verify the MACs against stock, both bands, HTTPS access and a WireGuard handshake in a controlled network. Do not make a persistent installation while any check is unresolved.
+The TFTP transfer address 0x84000000 is distinct from the FIT kernel load and entry address 0x82000000. Do not save environment changes. Check the serial log, board name, Ethernet ports, label MAC, wireless interfaces and NAND errors. Use an isolated wired connection. Stop on any discrepancy. Confirm the board reports `dlink,dir-x1860-a1` in /tmp/sysinfo/board_name. Check all four LAN ports and WAN with the same known-good cable and gigabit peer. Record negotiated rates separately from throughput. Verify the MACs against stock, both bands, HTTPS access and a WireGuard handshake in a controlled network. Do not make a persistent installation while any check is unresolved.
 
 ## Back up before writing
 

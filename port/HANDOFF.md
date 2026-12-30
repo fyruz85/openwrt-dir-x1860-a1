@@ -1,6 +1,6 @@
 # DIR-X1860 A1 build handoff
 
-See [REPORT.md](REPORT.md) for the latest audit. The previous local Ubuntu WSL build used the port at commit 3c8c8f5. All 12 diffconfig selections were present. The host tools and MIPS toolchain finished. The user stopped the build during Linux kernel compilation. No final firmware, image test results or hardware validation came from that run. The earlier BusyBox simulations passed with mocked flash operations. The new build wrapper and image checker have not completed an end-to-end run.
+The clean Ubuntu 24.04.5 WSL2 run built both images from project revision `5a3803f` with 11 jobs. See [REPORT.md](REPORT.md) for measured sizes, checksums and the test record. A checkout of this repository contains no generated firmware or signing keys.
 
 ## Start on another PC
 
@@ -25,11 +25,11 @@ The script checks out OpenWrt v25.12.6 at 64900e756efa667774214f9c6b17c113222e01
 
 The host tests require Ubuntu BusyBox ash. The post-build checks also require qemu-mipsel from qemu-user. The verifier extracts SquashFS in temporary storage and compares installed scripts with the patched tree. It runs the image's ash and tar with host utilities and mocked flash commands. A successful run prints a local verified-* directory containing the images, SHA256SUMS, .config, diffconfig, feed pins, metadata and package manifest. Keep this directory private. A directory from an interrupted run is incomplete until both checksum lines say OK.
 
-The negative tests can print "tar: short read" and "Cannot read bank_id". Look for "A1 upgrade and MAC tests passed". On the first PC, Kconfig reported a WeeChat dependency cycle and missing Prosody dependencies. Neither app was selected. Check the exit status and requested selections before proceeding.
+The negative tests deliberately reject malformed archives and invalid bank readings. Expect "tar: short read" and "Check the A1 partition map, fw_env.config and bank_id". Look for "A1 upgrade and MAC tests passed". On the first PC, Kconfig reported a WeeChat dependency cycle and missing Prosody dependencies. Neither app was selected. Check the exit status and requested selections before proceeding.
 
 ## Resume after a stopped make
 
-Only use these commands if setup and defconfig completed on **this** PC. The original PC also has this build tree. Keep the same source and configuration. Do not run two make commands in parallel in one tree.
+Only use these commands if setup and defconfig completed on **this** PC. Keep the same source and configuration. Do not run two make commands in parallel in one tree.
 
 ```bash
 set -eo pipefail
@@ -41,6 +41,17 @@ python3 ~/openwrt-dir-x1860-a1/port/verify.py
 ```
 
 After changes to a1.patch, use a fresh source tree and A1_WORK directory. A previous checkout can still contain the old handler. For a compile error use make -j1 V=s in src to see the first failing command. For an interrupted setup use a new A1_WORK directory or repair the specific failed step.
+
+## Repeat verification without rebuilding
+
+When make has completed and only the verifier needs a fix, keep the entire Linux tree, including the original feeds, .config, host tools and output checksums. Use the same source patch, test script and diffconfig. From the directory containing src run the corrected verifier as the regular build user.
+
+```bash
+cd "${A1_WORK:-$HOME/a1-25126}"
+python3 ~/openwrt-dir-x1860-a1/port/verify.py
+```
+
+The filesystem inspection extracts bin, etc, lib, sbin, usr and www. This avoids creating device nodes such as /dev/console. Do not run the verifier as root or suppress unsquashfs errors.
 
 ## Before merging
 

@@ -8,7 +8,7 @@ See the [build, backup and installation guide](port/INSTALL.md) and [hardware te
 
 ## Build on another PC
 
-Follow the [Ubuntu and WSL build handoff](port/HANDOFF.md) for the pinned source build, resume commands and remaining tests. The previous build stopped during kernel compilation. The [current verification report](port/REPORT.md) distinguishes offline checks from outstanding image and hardware tests.
+Follow the [Ubuntu and WSL build handoff](port/HANDOFF.md) for the pinned source build, resume commands and remaining tests. The [verification report](port/REPORT.md) records the 25.12.6 local build, checksums, offline tests and remaining hardware risks.
 
 ## Goals
 
@@ -24,7 +24,7 @@ Follow the [Ubuntu and WSL build handoff](port/HANDOFF.md) for the pinned source
 - [ ] Compare A1 hardware with upstream DIR-X1860 B1 support; record differences with primary sources.
 - [ ] Confirm stock emergency recovery access and its limitations.
 - [x] Develop A1 device tree, target profile and network defaults on an experimental branch.
-- [ ] Compile an initramfs test image; inspect size, format, DTB and hashes.
+- [x] Compile an initramfs test image and inspect its size, format, DTB and hashes.
 - [ ] Establish a verified non-persistent boot method before testing on hardware.
 - [ ] Test Ethernet, SSH, WireGuard, Wi-Fi and board peripherals.
 - [ ] Verify a safe persistent installation and rollback procedure before producing installable images.

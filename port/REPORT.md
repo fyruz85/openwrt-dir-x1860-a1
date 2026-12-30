@@ -1,10 +1,23 @@
 # DIR-X1860 A1 build and verification report
 
-**30 December 2026 • Development only • No firmware produced in this run**
+**30 December 2026 • OpenWrt 25.12.6 • Experimental**
 
-The starting branch was `fix/dir-x1860-a1` at `8c989bcb195155cb493887387624dc49efc0753f`. The local Windows session had no working WSL distribution. WSL installation failed and the shell could not resolve GitHub, Ubuntu or OpenWrt download hosts. The GitHub connection supplied individual source files for an offline audit. The local directory is a partial source snapshot. No Linux build started. No router was contacted.
+A clean local build produced both images on Ubuntu 24.04.5 LTS, WSL2 kernel 6.18.58.1. No physical router was accessed. Compilation and image storage were local. GitHub Actions and artifact storage were not used.
+
+## Image results
+
+Both SHA-256 digests matched the OpenWrt build's sha256sums. These values identify this run only.
+
+| Output | Bytes | SHA-256 |
+| --- | ---: | --- |
+| openwrt-ramips-mt7621-dlink_dir-x1860-a1-initramfs-kernel.bin | 8,085,257 | `4829e95ec0af0cafa5d485540d2e51e859f47d3ea39b390d575166f3b0ec56ff` |
+| openwrt-ramips-mt7621-dlink_dir-x1860-a1-squashfs-sysupgrade.bin | 8,284,719 | `abcd3dd9ba89096f66da11fc5d2fcad93597756a8a780e9296005fbb9854aace` |
+
+The sysupgrade tar contains a **3,454,493-byte installed kernel**. It occupies 82.36% of the 4,194,304-byte partition, leaving **739,811 bytes** before NAND eraseblock rounding and bad blocks. At 128 KiB per block it spans 27 of 32 eraseblocks. The separate RAM image is loaded via TFTP. The SquashFS member is 4,825,088 bytes. Actual UBI capacity, ECC status and the bad-block map depend on the unit.
 
 ## Build inputs
+
+Project [5a3803f](https://github.com/fyruz85/openwrt-dir-x1860-a1/commit/5a3803ffc9e1686a06df9244586b1b3856920183) on `fix/dir-x1860-a1` supplied the device patch, diffconfig and build scripts. The [handoff](HANDOFF.md) describes how to repeat the build. The Linux ext4 work directory had 955 GiB logical space available with about 328 GiB free on the backing drive. Linux saw 24 logical CPUs, 15 GiB RAM and 4 GiB swap. Automatic scheduling selected 11 jobs. The run from dependency setup through the first verification attempt took 15 min 20 s (06:18:44–06:34:04 UTC).
 
 The selected release is [OpenWrt v25.12.6](https://github.com/openwrt/openwrt/tree/64900e756efa667774214f9c6b17c113222e01f7). Its [feed file](https://github.com/openwrt/openwrt/blob/64900e756efa667774214f9c6b17c113222e01f7/feeds.conf.default) specifies these revisions.
 
@@ -16,27 +29,26 @@ The selected release is [OpenWrt v25.12.6](https://github.com/openwrt/openwrt/tr
 | telephony | `2618106d5846a4a542fdf5809f0d3ed228ce439b` |
 | video | `094bf58da6682f895255a35a84349a79dab4bf95` |
 
-The host exposed 24 logical processors and 31.4 GiB usable RAM, with over 300 GiB free on each drive. The build wrapper caps automatic parallelism at 12 jobs and reduces it for smaller Linux CPU or memory allocations. The actual Linux filesystem and resources still need checking. Follow [HANDOFF.md](HANDOFF.md) in a fresh Ubuntu tree. The earlier PC's compiler and partially built kernel are outside this checkout.
+All five fetched commit IDs matched. The build confirmed all twelve requested settings after defconfig. The feed scan reported missing Prosody dependencies and a WeeChat dependency cycle. Neither was selected. The build proceeded through host tools, MIPS toolchain, Linux, packages, image generation, package indexing and checksums.
 
-## Results
+## Verification record
 
-| Gate | Result |
+| Check | Result |
 | --- | --- |
-| Pinned source | Retrieved the eight requested project files and the upstream patch inputs. Local Git blob IDs matched the GitHub responses. The revised patch applied and reversed cleanly. |
-| Configuration | Twelve requested settings in diffconfig and five feed specifications checked. No new defconfig, installed manifest or kernel config available. |
-| Offline verifier | Four Python unittest groups passed using synthetic inputs. They cover metadata, SHA-256 matching, invalid archive members and the 4,194,304-byte kernel limit. The tests accepted the limit and rejected one additional byte. |
-| Source layout | Eight contiguous, eraseblock-aligned DT source partitions checked. The profile specifies config@1, load 0x82000000, 4096 KiB kernel and MT7915 firmware. Compiled FIT and DTB checks remain pending. |
-| Upgrade review | Checked the order of the error guards in the patched shell source. A separate local Python model exercised 16,384 combinations of 13 binary pre-switch faults across both starting banks. No modeled pre-switch error permitted a switch. Malformed reads, an intervening bank change, switch failure and failed confirmation were also modeled. This model does not execute the handler. |
-| Host and MIPS shell tests | Pending. BusyBox is absent, Git Bash could not start and no target BusyBox exists. The revised port/test.sh still needs runs on Ubuntu and under QEMU. |
-| Image verification | Blocked before image generation. Running port/verify.py stopped at the missing target directory as expected. No image sizes, hashes, SquashFS results or installed driver claims are available. |
-| Hardware | No testing, flashing or recovery attempt in this session. |
+| Verifier regressions | All four Python groups passed. Synthetic cases cover device identity, release, checksum mismatches, duplicate or invalid tar members and the exact 4 MiB limit. |
+| Host BusyBox | The patched shell passed mocked upgrade and MAC tests, including malformed and changing bank values, bad CRC, wrong environment mapping, failed invalidation, UBI preparation failures, root and kernel failures, failed switch and failed confirmation. The test compares complete event sequences. No tested pre-switch failure reached the switch event. |
+| Metadata | fwtool reported version 25.12.6, revision r33311-981c978eff, ramips/mt7621, board dlink_dir-x1860-a1, compatibility 1.1 and dlink,dir-x1860-a1 in new_supported_devices. CONTROL matched. |
+| FIT | Both images used config@1, MIPS Linux, LZMA and load/entry 0x82000000. CRC32 and SHA-1 matched for each kernel and FDT. The decompressed RAM and NAND kernel payloads measured 16,099,972 and 11,528,836 bytes respectively. |
+| DTB | Identical across both images. The A1 compatible string, all eight partition ranges and protection flags, switch labels, WAN PHY reference and MT7915 EEPROM and precalibration references passed. |
+| Manifest | 164 packages. Required LuCI, HTTPS, WireGuard, LuCI WireGuard integration, QR generation, MT7915 firmware and driver, U-Boot environment tools, BusyBox, UBI utilities and uHTTPd entries were present. |
+| SquashFS extraction | Incomplete. The unprivileged extraction returned status 2 on /dev/console. The targeted extraction fix requires a rerun against the same images. |
+| QEMU and installed files | Pending. The initial extraction stopped verification before checks on the installed scripts, actual drivers and firmware, or execution of MIPS BusyBox. Keep both files out of service until these checks pass. |
 
-## Changes and checks to run
+## Findings and limitations
 
-- The [NAND profile](https://github.com/openwrt/openwrt/blob/64900e756efa667774214f9c6b17c113222e01f7/target/linux/ramips/image/mt7621.mk) inherits DSA compatibility 1.1. The [upstream checker](https://github.com/openwrt/openwrt/blob/64900e756efa667774214f9c6b17c113222e01f7/package/base-files/files/lib/upgrade/fwtool.sh) uses new_supported_devices for this version. The previous verifier read the legacy warning field. The revised checker requires the A1 profile, release and target.
-- The A1 handler checks the environment mapping and MTD indices before writing. It checks the CONTROL extraction status, both sides of the invalidation pipeline and UBI preparation commands that [nand.sh](https://github.com/openwrt/openwrt/blob/64900e756efa667774214f9c6b17c113222e01f7/package/base-files/files/lib/upgrade/nand.sh) can otherwise ignore or retry. Its UBI size bound accounts for two page headers per eraseblock. The actual usable space is smaller.
-- The expanded host suite checks failed producers and consumers, bad or changed bank readings, environment mapping, failed confirmation, the padded root payload and both radio MAC offsets. Run it again using the image's ash and tar under QEMU. The other utilities run on the host. All flash operations must remain mocked.
-- After make, require the target SHA-256 entries, FIT hashes and load/entry values, matching DTBs, partition flags, DSA labels, WAN PHY, calibration references, package list and extracted files to pass. Record the actual kernel size and remaining space from the verifier log. Keep the local verified bundle and build log. Do not publish build keys or device data.
+The first verifier attempted to recreate the character device /dev/console. Ubuntu correctly denied the operation for the regular build user and unsquashfs returned 2 after creating 902 files and 213 symlinks. The [corrected verifier](https://github.com/fyruz85/openwrt-dir-x1860-a1/commit/4494694347a60a7b89457a40e2fdc14a23c194f8) requests the six directory trees under inspection and still treats any extraction failure as fatal. The correction affects host verification only.
+
+U-Boot tools warned that the `@` in the FIT configuration name prevents signing. The port preserves the bootloader-facing config@1 convention. Image hashes verify content integrity. They do not establish secure boot or authenticate the author.
 
 ## Expected NAND map
 
