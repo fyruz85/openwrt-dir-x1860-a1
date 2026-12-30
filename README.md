@@ -8,7 +8,7 @@ See the [build, backup and installation guide](port/INSTALL.md) and [hardware te
 
 ## Build on another PC
 
-Follow the [Ubuntu and WSL build handoff](port/HANDOFF.md) for the pinned source build, resume commands and remaining tests. The last build stopped during kernel compilation.
+Follow the [Ubuntu and WSL build handoff](port/HANDOFF.md) for the pinned source build, resume commands and remaining tests. The previous build stopped during kernel compilation. The [current verification report](port/REPORT.md) distinguishes offline checks from outstanding image and hardware tests.
 
 ## Goals
 

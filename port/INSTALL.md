@@ -4,25 +4,7 @@
 
 ## Build and test on Linux
 
-For the automated build and checks see the [handoff guide](HANDOFF.md). For a manual build start in this repository with Git, Python, BusyBox, hexdump and the [OpenWrt build prerequisites](https://openwrt.org/docs/guide-developer/toolchain/install-buildsystem) installed. Use a fresh tree.
-
-```sh
-set -e
-port="$PWD/port"
-git clone --depth 1 --branch v25.12.6 https://github.com/openwrt/openwrt.git ../openwrt-a1
-cd ../openwrt-a1
-test "$(git rev-parse HEAD)" = 64900e756efa667774214f9c6b17c113222e01f7
-git apply --check "$port/a1.patch"
-git apply "$port/a1.patch"
-busybox ash "$port/test.sh"
-./scripts/feeds update -a
-./scripts/feeds install -a
-cp "$port/diffconfig" .config
-make defconfig
-make -j"$(nproc)"
-```
-
-Use the matching A1 initramfs-kernel.bin and squashfs-sysupgrade.bin under bin/targets/ramips/mt7621. Verify them against the build's sha256sums. Archive the build configuration and feed revisions with the checksums. The release pins its feed commits in feeds.conf.default.
+Use the [Ubuntu / WSL2 instructions](HANDOFF.md) and a fresh Linux build directory. The [verification report](REPORT.md) records which gates are still open. Wait for both checksum results, the SquashFS checks and the QEMU test. Keep the matching images, SHA256SUMS, configuration and manifest together. Check the local bundle again with `sha256sum -c SHA256SUMS` before any transfer. Never substitute images from PR #3.
 
 ## Boot without installing
 
@@ -35,7 +17,7 @@ tftpboot 0x84000000 a1-ram.bin
 bootm 0x84000000
 ```
 
-Do not save environment changes. Check the serial log, board name, Ethernet ports, label MAC, wireless interfaces and NAND errors. Stop on any discrepancy. Use an isolated wired connection.
+Do not save environment changes. Check the serial log, board name, Ethernet ports, label MAC, wireless interfaces and NAND errors. Use an isolated wired connection. Stop on any discrepancy. Confirm the board reports `dlink,dir-x1860-a1` in /tmp/sysinfo/board_name. Check all four LAN ports and WAN with the same known-good cable and gigabit peer. Record negotiated rates separately from throughput. Verify the MACs against stock, both bands, HTTPS access and a WireGuard handshake in a controlled network. Do not make a persistent installation while any check is unresolved.
 
 ## Back up before writing
 
@@ -48,7 +30,12 @@ mkdir a1-before-install
 cd a1-before-install
 router=root@192.168.1.1
 ssh "$router" cat /proc/mtd > layout.txt
-ssh "$router" fw_printenv bank_id > bank.txt
+ssh "$router" fw_printenv bank_id > bank.txt 2>bank.err
+test ! -s bank.err
+test "$(wc -l <bank.txt)" -eq 1
+grep -Exq 'bank_id=[01]' bank.txt
+ssh "$router" cat /etc/fw_env.config > fw_env.config
+test "$(grep -c '^mtd[0-9]*:' layout.txt)" -eq 8
 while read -r id size erase name; do
     case "$id" in mtd[0-9]*:) ;; *) continue ;; esac
     dev=${id%:}
@@ -59,19 +46,26 @@ sha256sum mtd*.bin > SHA256SUMS
 sha256sum -c SHA256SUMS
 ```
 
-Compare the file list with layout.txt. Keep a second verified copy offline. These logical MTD reads omit NAND spare bytes and any unmapped space. They are not a guaranteed bare-chip restore. Never publish the dumps.
+Compare layout.txt with the [expected partition table](REPORT.md#expected-nand-map). Stop if mtd1, mtd3 and mtd4 are not config, kernel and ubi respectively. Check that fw_env.config has one entry for /dev/mtd1, offset 0x0, environment and erase sizes both 0x20000. Check the serial log for ECC errors. Compare the file list with layout.txt. Keep a second verified copy offline. These logical MTD reads omit NAND spare bytes and any unmapped space. They are not a guaranteed bare-chip restore. Never publish the dumps.
 
 ## Persistent installation
 
 Boot the patched RAM image first, even if running an older test build. The running system supplies the upgrade handler. Earlier binaries linked in PR #3 lack these checks. Copy only the matching A1 squashfs sysupgrade image to /tmp/a1.bin on the router, verify its SHA-256 there, then run on the router
 
 ```sh
-sysupgrade -T /tmp/a1.bin && sysupgrade -n /tmp/a1.bin
+sysupgrade -n -T /tmp/a1.bin && sysupgrade -n /tmp/a1.bin
 ```
 
 This erases settings and replaces bank 0, potentially your only stock copy. Never force validation. Keep power stable. The handler checks the tar and bank, invalidates the previous kernel, writes the UBI root and kernel, then changes bank 1 to 0 only after reported success and a stable bank reading. It verifies the environment change. There is no full NAND readback or automatic rollback. If boot fails, return to UART/TFTP RAM boot and inspect logs before further writes.
 
 After reboot check bank_id=0, Ethernet, both radios and settings persistence. Set a root password before connecting WAN. LAN and WAN use read-only Devdata with individual environment fallbacks. Missing WAN defaults to LAN + 1. Wi-Fi uses LAN + 2 and LAN + 4.
+
+## Recovery after a failed boot or upgrade
+
+1. Keep the serial log. Record the last completed stage and any UBI, ECC, FIT or environment warning. The failure handler can reboot the router. A failed write may already have erased the previous kernel even if bank_id is unchanged.
+2. Interrupt U-Boot and repeat the UART/TFTP RAM boot above with the previously verified RAM image. If the transfer fails, check the isolated link, server address and filename. Do not run bootm on a partial transfer.
+3. From RAM, inspect /proc/mtd, dmesg, /etc/fw_env.config and `fw_printenv bank_id` again. Compare them with the saved originals. Treat a failed environment write or failed confirmation as an unknown bank state. Do not set bank_id manually or assume firmware2 boots.
+4. Stop on any mismatch, CRC warning or unexplained NAND error. Diagnose the failed stage before another write. If UART cannot reach U-Boot, keep the original dumps and seek board-specific recovery help. Stock emergency web recovery and raw NAND restoration have not been verified. Never write logical dumps back as raw NAND images.
 
 ## Provenance
 

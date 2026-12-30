@@ -345,10 +345,10 @@ index 9f93d68..e472015 100644
  		lan_mac_addr="$(mtd_get_mac_binary factory 0xe000)"
  		[ "$PHYNBR" = "0" ] && \
 diff --git a/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh b/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
-index a5ebd3a..f27dd41 100644
+index a5ebd3a..e323c77 100644
 --- a/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
 +++ b/target/linux/ramips/mt7621/base-files/lib/upgrade/platform.sh
-@@ -8,6 +8,74 @@ REQUIRE_IMAGE_METADATA=1
+@@ -8,6 +8,93 @@ REQUIRE_IMAGE_METADATA=1
  RAMFS_COPY_BIN='fw_printenv fw_setenv'
  RAMFS_COPY_DATA='/etc/fw_env.config /var/lock/fw_printenv.lock'
  
@@ -359,6 +359,13 @@ index a5ebd3a..f27dd41 100644
 +dlink_dir_x1860_a1_get_bank() {
 +	local env
 +
++	# Check both the partition numbers and the actual fw_setenv target.
++	[ "$(find_mtd_index config)" = 1 ] &&
++		[ "$(find_mtd_index kernel)" = 3 ] &&
++		[ "$(find_mtd_index ubi)" = 4 ] || return 1
++	awk 'NR != 1 || NF != 4 || $1 != "/dev/mtd1" || $2 != "0x0" ||
++	     $3 != "0x20000" || $4 != "0x20000" { exit 1 }
++	     END { if (NR != 1) exit 1 }' /etc/fw_env.config || return 1
 +	env="$(fw_printenv bank_id 2>&1)" || return 1
 +	case "$env" in
 +	bank_id=[01])
@@ -379,15 +386,17 @@ index a5ebd3a..f27dd41 100644
 +
 +dlink_a1_check_tar() {
 +	local dir=sysupgrade-dlink_dir-x1860-a1
-+	local kernel_size root_size
++	local kernel_size root_size control
 +
-+	[ "$(tar xOf "$1" "$dir/CONTROL")" = "BOARD=dlink_dir-x1860-a1" ] || return 1
++	control=$(tar xOf "$1" "$dir/CONTROL") || return 1
++	[ "$control" = "BOARD=dlink_dir-x1860-a1" ] || return 1
 +	[ "$(identify_tar "$1" cat "$dir/kernel")" = fit ] || return 1
 +	[ "$(identify_tar "$1" cat "$dir/root")" = squashfs ] || return 1
 +	kernel_size=$(dlink_a1_size "$1" "$dir/kernel") || return 1
 +	root_size=$(dlink_a1_size "$1" "$dir/root") || return 1
++	# 312 PEBs x 124 KiB after UBI headers. Bad blocks and volumes cost more.
 +	[ "$kernel_size" -gt 0 ] && [ "$kernel_size" -le 4194304 ] &&
-+		[ "$root_size" -gt 0 ] && [ "$root_size" -lt 40894464 ]
++		[ "$root_size" -gt 0 ] && [ "$root_size" -lt 39616512 ]
 +}
 +
 +# nand_upgrade_tar in 25.12.6 ignores individual write failures. Keep the
@@ -398,12 +407,22 @@ index a5ebd3a..f27dd41 100644
 +
 +	bank=$(dlink_dir_x1860_a1_get_bank) || return 1
 +	dlink_a1_check_tar "$1" || return 1
-+	[ -n "$(find_mtd_index kernel)" ] && [ -n "$(find_mtd_index ubi)" ] || return 1
 +	size=$(dlink_a1_size "$1" "$dir/root") || return 1
 +	sync || return 1
 +	# Invalidate the old kernel before replacing its rootfs, as in nand.sh.
-+	dd if=/dev/zero bs=4096 count=1 2>/dev/null | mtd write - kernel || return 1
-+	nand_upgrade_prepare_ubi "$size" squashfs "" 0 || return 1
++	(
++		set -o pipefail || exit 1
++		dd if=/dev/zero bs=4096 count=1 2>/dev/null | mtd write - kernel
++	) || return 1
++	# nand.sh can ignore failed format/removal or retry failed creation.
++	# Abort the A1 preparation subshell on any such error. On format
++	# failure nand_attach_ubi returns no device to its caller.
++	(
++		ubiformat() { command ubiformat "$@" || exit 1; }
++		ubirmvol() { command ubirmvol "$@" || exit 1; }
++		ubimkvol() { command ubimkvol "$@" || exit 1; }
++		nand_upgrade_prepare_ubi "$size" squashfs "" 0
++	) || return 1
 +	ubi=$(nand_find_ubi ubi) && [ -n "$ubi" ] || return 1
 +	vol=$(nand_find_volume "$ubi" rootfs) && [ -n "$vol" ] || return 1
 +	(
@@ -423,13 +442,13 @@ index a5ebd3a..f27dd41 100644
  platform_check_image() {
  	local board=$(board_name)
  	local magic="$(get_magic_long "$1")"
-@@ -15,6 +83,17 @@ platform_check_image() {
+@@ -15,6 +102,17 @@ platform_check_image() {
  	[ "$#" -gt 1 ] && return 1
  
  	case "$board" in
 +	dlink,dir-x1860-a1)
 +		dlink_dir_x1860_a1_get_bank > /dev/null || {
-+			echo "Cannot read bank_id from the U-Boot environment"
++			echo "Check the A1 partition map, fw_env.config and bank_id"
 +			# can't be overridden with --force
 +			return 74
 +		}
@@ -441,7 +460,7 @@ index a5ebd3a..f27dd41 100644
  	buffalo,wsr-2533dhpl2|\
  	buffalo,wsr-2533dhpls)
  		buffalo_check_image "$board" "$magic" "$1" || return 1
-@@ -28,6 +107,14 @@ platform_do_upgrade() {
+@@ -28,6 +126,14 @@ platform_do_upgrade() {
  	local board=$(board_name)
  
  	case "$board" in
