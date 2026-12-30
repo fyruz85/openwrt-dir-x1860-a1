@@ -6,6 +6,10 @@ Experimental community port for the D-Link DIR-X1860 **hardware revision A1**, w
 
 See the [build, backup and installation guide](port/INSTALL.md) and [hardware test report](https://github.com/fyruz85/openwrt-dir-x1860-a1/pull/3). This branch supports UART/TFTP RAM boot followed by A1 sysupgrade. It does not produce a stock web installer.
 
+## Build on another PC
+
+Follow the [Ubuntu and WSL build handoff](port/HANDOFF.md) for the pinned source build, resume commands and remaining tests. The last build stopped during kernel compilation.
+
 ## Goals
 
 - Native OpenWrt on the MT7621 platform.

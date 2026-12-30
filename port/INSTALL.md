@@ -4,7 +4,7 @@
 
 ## Build and test on Linux
 
-Start in this repository with Git, Python, BusyBox, hexdump and the [OpenWrt build prerequisites](https://openwrt.org/docs/guide-developer/toolchain/install-buildsystem) installed. Use a fresh tree.
+For the automated build and checks see the [handoff guide](HANDOFF.md). For a manual build start in this repository with Git, Python, BusyBox, hexdump and the [OpenWrt build prerequisites](https://openwrt.org/docs/guide-developer/toolchain/install-buildsystem) installed. Use a fresh tree.
 
 ```sh
 set -e
@@ -22,7 +22,7 @@ make defconfig
 make -j"$(nproc)"
 ```
 
-Use the matching A1 initramfs-kernel.bin and squashfs-sysupgrade.bin under bin/targets/ramips/mt7621. Verify them against the build's sha256sums. Archive the build configuration and feed revisions with the checksums. Feed branches can move.
+Use the matching A1 initramfs-kernel.bin and squashfs-sysupgrade.bin under bin/targets/ramips/mt7621. Verify them against the build's sha256sums. Archive the build configuration and feed revisions with the checksums. The release pins its feed commits in feeds.conf.default.
 
 ## Boot without installing
 
