@@ -57,7 +57,10 @@ def check_tar(image):
 
 
 def check_root(src, port):
-    sp.run(["unsquashfs", "-no-progress", "-no-xattrs", "-d", "fs", "root"], check=True)
+    # Extract the trees under inspection as the build user. Recreating
+    # /dev/console would require mknod and cause unsquashfs to exit 2.
+    sp.run(["unsquashfs", "-no-progress", "-no-xattrs", "-d", "fs", "root",
+            "bin", "etc", "lib", "sbin", "usr", "www"], check=True)
     fs = Path("fs").resolve()
     for pattern in (
         "bin/busybox", "usr/bin/wg", "lib/netifd/proto/wireguard.sh",
