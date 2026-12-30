@@ -2,7 +2,9 @@
 
 Experimental community port for the D-Link DIR-X1860 **hardware revision A1**, with native WireGuard support as the primary objective.
 
-**Status: research only. No bootable or flashable image has been validated. Do not flash B1 or R1 images onto A1 hardware.**
+**Experimental A1 port for OpenWrt 25.12.6.** A contributor booted and installed a related build on one A1. The revised flash handler here has only been tested in simulation. Do not flash B1 or R1 images.
+
+See the [build, backup and installation guide](port/INSTALL.md) and [hardware test report](https://github.com/fyruz85/openwrt-dir-x1860-a1/pull/3). This branch supports UART/TFTP RAM boot followed by A1 sysupgrade. It does not produce a stock web installer.
 
 ## Goals
 
@@ -17,7 +19,7 @@ Experimental community port for the D-Link DIR-X1860 **hardware revision A1**, w
 - [ ] Verify A1 stock image headers, device tree, board identifiers, NAND partitions, bootloader constraints and regulatory data.
 - [ ] Compare A1 hardware with upstream DIR-X1860 B1 support; record differences with primary sources.
 - [ ] Confirm stock emergency recovery access and its limitations.
-- [ ] Develop A1 device tree, target profile and network defaults on an experimental branch.
+- [x] Develop A1 device tree, target profile and network defaults on an experimental branch.
 - [ ] Compile an initramfs test image; inspect size, format, DTB and hashes.
 - [ ] Establish a verified non-persistent boot method before testing on hardware.
 - [ ] Test Ethernet, SSH, WireGuard, Wi-Fi and board peripherals.
